@@ -49,7 +49,7 @@ The check fails on site-specific data (hostnames, addresses, service names), a m
 
 ## Provenance and scope
 
-The runbook was built from NVIDIA's public documentation, the Local Inference Lab core card and the recipe repository — all linked in [docs/sources.md](docs/sources.md). Not used by the runbook (reviewed only): `dgx-spark-memory-saver`, `dgx-spark-fan-control`, `dgx-spark-power-control`, `dgx-spark-networking`, `NVFlare`. Third-party terms: [NOTICE](NOTICE) and [LICENSE](LICENSE).
+The runbook was built from NVIDIA's public documentation, the Local Inference Lab core card and the recipe repository — all linked in [docs/sources.md](docs/sources.md). Third-party terms: [NOTICE](NOTICE) and [LICENSE](LICENSE).
 
 ## Files
 

@@ -260,4 +260,3 @@ All numbers come from NVIDIA's own docs and the model publisher's card — links
 - Core: [local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE](https://huggingface.co/local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE) rev `gb10` (MIT)
 - Base model: [deepseek-ai/DeepSeek-V4.1-Flash-1214](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (MIT)
 - DGX Spark docs: [User Guide](https://docs.nvidia.com/dgx/dgx-spark/index.html) · [UEFI](https://docs.nvidia.com/dgx/dgx-spark/uefi-settings.html) · [Known issues](https://docs.nvidia.com/dgx/dgx-spark/known-issues.html) · [Clustering](https://docs.nvidia.com/dgx/dgx-spark/spark-clustering.html) · [Porting guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/latest/optimization.html)
-- Community tools reviewed (not used): [dgx-spark-memory-saver](https://github.com/christopherowen/dgx-spark-memory-saver) · [dgx-spark-fan-control](https://github.com/christopherowen/dgx-spark-fan-control)

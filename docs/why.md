@@ -70,11 +70,8 @@ The ceiling is the tightest node's −8G budget (measured in Step 0): `MemAvaila
 ## Not a lever
 
 - **NVFP4 Engram** (PR #753, merged 2026-12-29): a *preparation* flag (`--engram-quantization nvfp4`) that re-quantises the Engram tables written into a core (FP8 188.8 GiB → 103.0 GiB). The published `gb10` core stores FP8, a core is signed and immutable → it would need a fresh core built from the 475 GiB checkpoint. And with disk-backed Engram it frees **disk**, not KV RAM.
-- **64 KiB-kernel memory-saver**: only validated for specific kernel/driver pairs, and Flare's host mapping is qualified on 4 KiB pages.
-- **Fan control / power control**: thermal/power only; not in this lane.
 
 ## Version notes (as of 2026-12-30)
 
 - `flare` v0.8.0 (2026-12-28); 8 releases in December (v0.7.5 … v0.8.0); release days move fast — re-check the release page before a run.
-- `NVIDIA/NVFlare` is a different project (federated learning) — name collision only.
 - The core card numbers (32 concurrent, 1 048 576 context, 74.94–74.98 GiB fixed per rank, 1.43 GiB scales, 47.22 GiB/rank Engram, 481.19 GiB, disk 500+/130+ GiB) are the basis of every estimate here.

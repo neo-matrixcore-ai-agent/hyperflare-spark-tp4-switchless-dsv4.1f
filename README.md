@@ -12,7 +12,7 @@ The engine is [NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare
 | [docs/SOURCES.md](docs/SOURCES.md) | every link behind every claim, and credits |
 
 **Placeholders** — site-specific names and addresses are not in this repo:
-`spark0` = the head (rank 0, API + controller), `spark1` / `spark2` / `spark3` = the other three; `<HEAD-IP>` = the head's LAN address; `<panel-container>` = the container with a memory cap that shares the head; `<decision-model>` = the GPU model container that shares one worker.
+`spark0` = the head (rank 0, API + controller), `spark1` / `spark2` / `spark3` = the other three; `<HEAD-IP>` = the head's LAN address; `<panel-container>` = a container with a memory cap that shares a node; `<decision-model>` = a GPU model container that shares a node.
 
 ---
 
@@ -28,7 +28,7 @@ The engine is [NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare
 | API | `http://<HEAD-IP>:8000/v1` — model name `deepseek-v4.1-flash-1214` |
 | Transport | `--roce-ring --roce-proxy` (CPU relay over the ring cables; no cable change) |
 
-On the tightest node this leaves **≈ 10.8 GiB free (8.8 % of 123.2 GiB RAM)** after launch.
+The pool is the **minimum across the four ranks** — the node with the least effective MemAvailable (one that carries co-tenant services) sets it; measure it in Step 0.
 
 ---
 
@@ -36,7 +36,7 @@ On the tightest node this leaves **≈ 10.8 GiB free (8.8 % of 123.2 GiB RAM)** 
 
 - [ ] the four Sparks in the **4-cable direct ring**: `spark0` p0 ↔ `spark1` p1 · `spark1` p0 ↔ `spark2` p1 · `spark2` p0 ↔ `spark3` p1 · `spark3` p0 ↔ `spark0` p1
 - [ ] UEFI display reserved memory set to **Auto / 0.5 GB** (headless) → +1.5 GiB RAM per node
-- [ ] the services that share the nodes already in their final place (the head keeps its containers; the decision model sits on `spark3`)
+- [ ] the co-tenant services that share the nodes are in their final place (the site notes say which node carries which)
 - [ ] the model that was on port 8000 stopped (`ss -tlnp | grep ':8000'` empty)
 - [ ] SSH to all four as the same login user (`<user>` below — every command runs as it)
 - [ ] a read-only Hugging Face token on `spark0`
@@ -58,22 +58,22 @@ nvidia-smi --query-gpu=name,memory.total --format=csv     # memory.total prints 
 sudo od -An -tx1 /sys/firmware/efi/efivars/NvidiaDispFrmStatus-284e19b9-235f-4aab-ae4c-190456d1bd76
 ```
 
-On the two nodes that carry memory-capped co-tenants — `spark0` (the capped container) and `spark3` (the GPU decision model):
+On every node that carries a memory-capped co-tenant (there is at least one; the head usually has one):
 
 ```sh
-# spark0 — the container's cap (expected: the site's agreed cap, e.g. 10GiB)
+# the container's cap (the agreed value, e.g. 10GiB)
 lxc config get <panel-container> limits.memory
 lxc list <panel-container> --format csv -c nsM
 lxc info <panel-container> | grep -i 'Memory (current)'
 
-# spark3 — the decision model's cgroup cap in bytes (e.g. 12884901888 = 12 GiB; 0 = unset)
+# the GPU model's cgroup cap in bytes (e.g. 12884901888 = 12 GiB; 0 = unset)
 docker inspect -f '{{.HostConfig.Memory}} {{.Name}}' <decision-model>
 docker stats --no-stream <decision-model>
 ```
 
 Write down and check:
 
-- `MemAvailable` on all four. **On `spark0` subtract the capped container's not-yet-held reserve**: `cap − current` → the *effective* value (a cap of 10 GiB with 2.85 GiB in use in the example gives 108.3 instead of 115.4 GiB).
+- `MemAvailable` on all four. **On a node whose co-tenant has a memory cap, subtract its not-yet-held reserve**: `cap − current` → the *effective* value (e.g. cap 10 GiB, 3 GiB in use → subtract 7 GiB from the reading). **The smallest effective value sets the pool.**
 - UEFI bytes: first 4 bytes are EFI attributes; then **mode (1 byte) + MiB (LE, 4 bytes)**. Expected `06 00 00 00  00  00 02 00 00` → Auto, 512 MiB. If mode is `03` (2 GB), the UEFI step is missing → **stop and report**.
 - Caps as agreed (do not change another service's limit); if a cap is unset (`0`), write it in the report.
 - Disk: `spark0` ≥ 500 GiB free; peers ≥ 130 GiB. `swapon --show` → no growth.
@@ -206,7 +206,7 @@ grep -E '^flare_(total_kv_pages|device_kv_pages|kv_cache_usage_ratio|swapped_req
 ```
 
 - **`flare_total_kv_pages × 128`** — write it down. The target is **15 927 808**. **If it is smaller than 15.7M — stop and report.**
-- On every node — **effective** free memory ≥ 8 GiB (on `spark0`: raw `free -m` available ≥ 8 GiB + (cap − current) ≈ 15 GiB in the example). `swapon --show` → no growth. Swap of every flare process stays **< 1 MiB**:
+- On every node — **effective** free memory ≥ 8 GiB (on a node with a capped co-tenant: raw `free -m` available ≥ 8 GiB + (cap − current)). `swapon --show` → no growth. Swap of every flare process stays **< 1 MiB**:
 
 ```sh
 for p in $(pgrep -x flare); do echo "pid=$p"; grep '^VmSwap:' /proc/$p/status; done
@@ -254,7 +254,7 @@ Restart = full stop, then the same `orbit run` (the peers' caches stay). Full cl
 
 | Symptom | What it means |
 |---|---|
-| `free -m` on the head reads higher than the effective figure | the capped container holds less than its cap — subtract `cap − current` (Step 0) |
+| `free -m` on a node reads higher than the effective figure | its capped co-tenant holds less than its cap — subtract `cap − current` (Step 0) |
 | `nvidia-smi` shows `memory.total [N/A]` | expected on DGX Spark unified memory |
 | `/metrics` pool smaller than the target | Flare uses what memory allows and silently fewer pages — report the number, do not change flags |
 | `temperature: 0` returns 200 and looks different | the core fixes temperature 1.0 and clamps silently; `flare_sampling_parameter_clamped_total` counts it |

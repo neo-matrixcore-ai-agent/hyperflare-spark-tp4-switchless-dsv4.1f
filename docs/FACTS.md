@@ -38,27 +38,28 @@ Contract per rank: `KV_GiB ≈ MemAvailable_eff − X − 81.6 − cache_GiB`
 
 The 931 B/token figure is derived from the card's two published profiles (1.36M KV tokens with `-10G` + 25 GiB cache; ~31M with `-8G` + 2 GiB cache). A node's **effective** MemAvailable is the measured `MemAvailable` minus any reservation a co-tenant holds on paper but not in RAM (`cap − current`).
 
-Worked example (clean node after the UEFI step ≈ 120.0 GiB free; the co-tenant column is what was measured on that node):
+How to fill the table from your Step 0 readings (after the UEFI step a clean node shows ≈ 120.0 GiB with ≈ 3.2 GiB for the DGX OS; your numbers will differ slightly — the **effective** column already subtracts any co-tenant's not-yet-held reserve):
 
-| Node | Rank | Co-tenant memory counted | Effective MemAvailable | Budget at −8G | KV ceiling | Tokens ceiling |
-|---|---:|---:|---:|---:|---:|---:|
-| head (`spark0`) | 0 | 11.7 GiB (a capped container: cap 10, holding 2.85, counted 10; plus 1.7) | 108.3 | 100.3 | 16.7 GiB | **~19.2M ← min** |
-| `spark1` | 1 | 4.7 GiB | 115.3 | 107.3 | 23.7 GiB | ~27.3M |
-| `spark2` | 2 | — | 120.0 | 112.0 | 28.4 GiB | ~32.7M |
-| `spark3` | 3 | 11.4 GiB (GPU decision model) | 108.6 | 100.6 | 17.0 GiB | ~19.6M |
+| Node | Rank | Effective MemAvailable (measured) | Budget at −8G | KV ceiling | Tokens ceiling |
+|---|---:|---:|---:|---:|---:|
+| head | 0 | M₀ | M₀ − 8 | M₀ − 8 − 83.6 | GiB × 1.153M |
+| `spark1` | 1 | M₁ | M₁ − 8 | M₁ − 8 − 83.6 | … |
+| `spark2` | 2 | M₂ | M₂ − 8 | M₂ − 8 − 83.6 | … |
+| `spark3` | 3 | M₃ | M₃ − 8 | M₃ − 8 − 83.6 | … |
 
-The **ceiling** is the minimum (~19.2M). The **decided pool** sits below it deliberately:
+The **ceiling** of the pool is the smallest of the four (normally the node with the largest co-tenant memory). The **decided pool** sits below it:
 
 | with the decided `--kv-cache-limit 15927808` | value |
 |---|---:|
 | working set (32 × 393 216) | 12 582 912 tokens |
 | pool | 15 927 808 tokens = 124 436 pages |
-| pool vs the ceiling | 0.79 of the pool used at full 32 slots |
+| layout of the pool | 0.79 of it used at full 32 slots |
 | KV per rank | **13.81 GiB** |
 | Flare total per rank (81.6 + 2.0 + 13.81) | **97.44 GiB** |
-| free after launch — head | **10.84 GiB (8.8 % of 123.2)** |
-| free after launch — `spark1` / `spark2` / `spark3` | 11.14 / 17.88 / 22.56 GiB |
-| head above the 8 GiB floor | **2.84 GiB** |
+| free after launch on a node | effective MemAvailable − 97.44 GiB |
+| must be | **≥ 8 GiB effective on every node** (the floor) |
+
+If the measured effective MemAvailable on any node is below ≈ 105.5 GiB the floor cannot be held with this pool — stop and report the readings (do not change flags).
 
 ## What to expect (honest)
 

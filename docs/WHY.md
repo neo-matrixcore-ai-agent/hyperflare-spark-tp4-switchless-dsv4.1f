@@ -21,21 +21,23 @@ From `docs/cli-design.md`:
 - `/v1/cache/capacity` is unsupported on multi-host → read the pool from `/metrics`: `flare_total_kv_pages × 128`.
 - `flare_kv_cache_usage_ratio = (request + reserved) / total`.
 
-The core card's own rule for a clean gb10 node is `--memory-limit=-10G`. On these nodes (services already hold 4.7–11.7 GiB) `-10G` would leave ~16.9M tokens of pool; `-4G` would give ~23.9M but with only 4 GiB of reserve. **`-8G` is the floor decision**: budget = MemAvailable − 8, 8 GiB free at start on every node, pool ~19.2M maximum on the tightest node.
+The core card's own rule for a clean gb10 node is `--memory-limit=-10G`. On a node whose co-tenant services already hold ~12 GiB, `-10G` would leave ~16.9M tokens of pool; `-4G` would give ~23.9M with only 4 GiB of reserve. **`-8G` is the floor decision**: budget = MemAvailable − 8, 8 GiB free at start on every node, pool ~19.2M maximum on the tightest node.
 
-Target arithmetic: 32 × 393 216 = 12 582 912 tokens; with the 20 % buffer the pool must be ≥ 15 728 640 → set `--kv-cache-limit 15927808` (sized at 0.79 so a few draft pages cannot push the ratio over 0.80). 15 927 808 × 931 B = 13.81 GiB of KV per rank → free after launch 10.84 GiB (8.8 %) on the tightest node, 2.84 GiB above the 8 GiB floor.
+Target arithmetic: 32 × 393 216 = 12 582 912 tokens; with the 20 % buffer the pool must be ≥ 15 728 640 → set `--kv-cache-limit 15927808` (sized at 0.79 so a few draft pages cannot push the ratio over 0.80). 15 927 808 × 931 B = 13.81 GiB of KV per rank, Flare ≈ 97.44 GiB per rank → what is left free after launch is `effective MemAvailable − 97.44 GiB` and must stay ≥ 8 GiB on every node.
 
-| context / user | pool (0.79) | KV per rank | free on the tightest node | above the 8 GiB floor |
+| context / user | working set | pool (0.79) | KV per rank | pool ÷ the −8G ceiling |
 |---:|---:|---:|---:|---:|
-| 540 672 (528 KiB) | 21.90M | 18.99 GiB | 5.66 GiB (4.6 %) | −2.34 — **does not fit at −8G** |
-| 480 000 | 19.44M | 16.86 GiB | 7.79 GiB (6.3 %) | −0.21 |
-| 425 984 | 17.26M | 14.96 GiB | 9.69 GiB (7.9 %) | +1.69 |
-| **393 216** (chosen) | **15.93M** | **13.81 GiB** | **10.84 GiB (8.8 %)** | **+2.84** |
-| 327 680 | 13.27M | 11.51 GiB | 13.14 GiB (10.7 %) | +5.14 |
+| 540 672 (528 KiB) | 17.30M | 21.90M | 18.99 GiB | 114 % — **does not fit at −8G** |
+| 480 000 | 15.36M | 19.44M | 16.86 GiB | 101 % |
+| 425 984 | 13.63M | 17.26M | 14.96 GiB | 90 % |
+| **393 216** (chosen) | **12.58M** | **15.93M** | **13.81 GiB** | **83 %** |
+| 327 680 | 10.49M | 13.27M | 11.51 GiB | 69 % |
+
+The ceiling is the tightest node's −8G budget (measured in Step 0): `MemAvailable_eff − 8 − 83.6 GiB`. On the reference layout it was ≈ 19.2M tokens; if your measured ceiling is different, the percentages move but the chosen pool stands as long as every node keeps ≥ 8 GiB free.
 
 ## The traps
 
-**The capped co-tenant on the head.** A container with a 10 GiB memory cap that currently holds ~2.85 GiB makes plain `free -m` read ~115 GiB instead of ~108. Use the **effective** number: `MemAvailable − (cap − current)`. And **never use `--kv-cache-limit memory`**: with it Flare would take ~107 GiB and the first spike of the container toward its cap would take the site down. The numeric `--kv-cache-limit` is also the safety net when a cap is unset. Cap the container (`limits.memory`) and the GPU decision model (`HostConfig.Memory`, bytes, 0 = unset) so what `free -m` shows is what can be relied on.
+**The capped co-tenant.** A container with a 10 GiB memory cap that currently holds only ~3 GiB makes plain `free -m` read ~7 GiB more than what is really usable. Use the **effective** number: `MemAvailable − (cap − current)`. And **never use `--kv-cache-limit memory`**: with it Flare would take ~107 GiB and the first spike of the container toward its cap would take the site down. The numeric `--kv-cache-limit` is also the safety net when a cap is unset. Cap the container (`limits.memory`) and the GPU decision model (`HostConfig.Memory`, bytes, 0 = unset) so what `free -m` shows is what can be relied on.
 
 **Page cache on unified memory** understates `MemAvailable` (NVIDIA known issues). Flush it before reading: `sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'` — and again right before the launch.
 

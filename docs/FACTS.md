@@ -1,0 +1,80 @@
+# FACTS — dictated values, memory per node, what to expect
+
+Everything here is either a quote from a source (see [SOURCES.md](SOURCES.md)) or an arithmetic derivation from it. Estimates are marked as such — the number that counts is the **measured** `flare_total_kv_pages × 128`.
+
+## The values we dictate (and check right after launch)
+
+| Key | What it carries | What it should say |
+|---|---|---|
+| Engine | the binary | `flare` **v0.8.0** — `flare-linux-arm64.tgz` checked against the release `SHA256SUMS`; manual archive extract (not `install.sh`, which auto-updates) |
+| Core | what is served | `local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE`, revision **`gb10`**, deployment **`gb10-tp4-cluster`**, **481.19 GiB**; publisher `local-inference-lab` (fingerprint `937c0143…`); cache `~/.cache/flare/cores` on the head |
+| Base model & quantisation | | `deepseek-ai/DeepSeek-V4.1-Flash-1214` (MIT) — routed MoE experts **MXFP4** + 1-bit CSF scales, MLA **BF16**, token head **BF16**, draft head **NVFP4**, Engram **FP8** (disk-backed), KV pages 128 tokens |
+| Ring / cables | | 4-cable direct ring: `spark0` p0 ↔ `spark1` p1 · `spark1` p0 ↔ `spark2` p1 · `spark2` p0 ↔ `spark3` p1 · `spark3` p0 ↔ `spark0` p1 |
+| Nodes / ranks | order *is* the ring | **`spark0` = 0 (head, controller, API)** · `spark1` = 1 · `spark2` = 2 · `spark3` = 3 → `nodes = ["spark0","spark1","spark2","spark3"]` |
+| Transport | | `--roce-ring --roce-proxy` (CPU relay; only on the owner's go) |
+| Slots | | **`--max-concurrency 32`** (the automatic cap on unified memory is 8) |
+| Context per request | | **393 216 tokens** (384 KiB = 3 072 pages of 128) — the client-side window; the core's own ceiling is 1 048 576 |
+| KV | | **`--kv-cache-limit 15927808`** (= 124 436 pages of 128 = 32 × 393 216 ÷ 0.79; the exact 20 % requirement is 15 728 640) |
+| Memory | | **`--memory-limit=-8G`** = 8 GiB free at start (**floor** — no smaller reserve: not `-6G`, not `-4G`). One value for the whole `orbit run`; each rank computes `budget = its own MemAvailable − 8`, so it binds only on the tightest node |
+| Engram | | `--embedding-table-storage disk --embedding-table-resident-scales --embedding-table-cache-size 2GiB --embedding-table-workers 4` |
+| Speculation / scheduler | | `--mtp-draft-tokens 7 --mtp-adaptive-verification --scheduler-policy balanced` |
+| API | | rank 0: `--host 127.0.0.1 --port 8100 --served-model-name deepseek-v4.1-flash-1214` + socat `0.0.0.0:8000 → 127.0.0.1:8100`; clients `http://<HEAD-IP>:8000/v1` |
+| UEFI display reservation | +1.5 GiB on every node | `NvidiaDispFrmStatus` = `06 00 00 00 00 00 02 00 00` (Auto, 512 MiB); `MemTotal` ≈ 126 144 MiB (123.2 GiB) |
+| Disk | | head ≥ 500 GiB free; peers ≥ 130 GiB |
+| Paths | | binary `~/.local/bin/flare`; agent `~/.local/lib/flare-agent/flare` + `flare-agent` user unit (port 29900); config `~/.config/flare/orbit.toml`; cores `~/.cache/flare/cores`; HF token `~/.cache/huggingface/token` (0600) |
+| Target | | **15 927 808** (`flare_total_kv_pages × 128`); stop only if **< 15.7M** |
+
+## The memory arithmetic
+
+Contract per rank: `KV_GiB ≈ MemAvailable_eff − X − 81.6 − cache_GiB`
+
+| constant | value |
+|---|---:|
+| fixed (TP4 GPU/rank, card 74.94–74.98) | 75.0 GiB |
+| resident scales (disk profile) | 1.43 GiB |
+| Engram row cache | 2.0 GiB |
+| overhead (buffers, pools …) | ≈ 5.2 GiB |
+| **KV cost** | **≈ 931 B per token per rank** — upper bound; 880–906 plausible → 1 GiB ≈ 1.15–1.22M tokens |
+
+The 931 B/token figure is derived from the card's two published profiles (1.36M KV tokens with `-10G` + 25 GiB cache; ~31M with `-8G` + 2 GiB cache). A node's **effective** MemAvailable is the measured `MemAvailable` minus any reservation a co-tenant holds on paper but not in RAM (`cap − current`).
+
+Worked example (clean node after the UEFI step ≈ 120.0 GiB free; the co-tenant column is what was measured on that node):
+
+| Node | Rank | Co-tenant memory counted | Effective MemAvailable | Budget at −8G | KV ceiling | Tokens ceiling |
+|---|---:|---:|---:|---:|---:|---:|
+| head (`spark0`) | 0 | 11.7 GiB (a capped container: cap 10, holding 2.85, counted 10; plus 1.7) | 108.3 | 100.3 | 16.7 GiB | **~19.2M ← min** |
+| `spark1` | 1 | 4.7 GiB | 115.3 | 107.3 | 23.7 GiB | ~27.3M |
+| `spark2` | 2 | — | 120.0 | 112.0 | 28.4 GiB | ~32.7M |
+| `spark3` | 3 | 11.4 GiB (GPU decision model) | 108.6 | 100.6 | 17.0 GiB | ~19.6M |
+
+The **ceiling** is the minimum (~19.2M). The **decided pool** sits below it deliberately:
+
+| with the decided `--kv-cache-limit 15927808` | value |
+|---|---:|
+| working set (32 × 393 216) | 12 582 912 tokens |
+| pool | 15 927 808 tokens = 124 436 pages |
+| pool vs the ceiling | 0.79 of the pool used at full 32 slots |
+| KV per rank | **13.81 GiB** |
+| Flare total per rank (81.6 + 2.0 + 13.81) | **97.44 GiB** |
+| free after launch — head | **10.84 GiB (8.8 % of 123.2)** |
+| free after launch — `spark1` / `spark2` / `spark3` | 11.14 / 17.88 / 22.56 GiB |
+| head above the 8 GiB floor | **2.84 GiB** |
+
+## What to expect (honest)
+
+- **Pool:** the target is **15 927 808** (32 × 393 216 with the 20 % buffer; load test `per_req = floor(measured_pool × 0.79 / 32)` ≈ **393 000**). Report a higher measured pool; **stop only if < 15.7M**.
+- **Speed:** ring numbers for this core are not published. The card's numbers were measured **on a switch** — upper reference only (cold prefill ~15.9–16.1k tok/s at 65–262K; decode C=1 code ~125 tok/s; C=32 coding ~638 tok/s). The relay path (`--roce-proxy`) has an unmeasured diagonal cost.
+- **No T = 0**: `temperature`/`top_p`/`top_k` are fixed at 1.0/1.0/−1 — deterministic temperature-0 checks do not apply.
+- **Vision**: 4 images / 4 096 visual tokens per request (`image_concurrency = 4`).
+- **Risk:** issue #1134 (GB10 TP4 prefill stall on long prompts) is open — the 30–60 min stress covers it.
+- **All numbers above are estimates** until the boot metrics are read; the driver is the measured `flare_total_kv_pages × 128`, the load-run ratio (`≤ 0.80`), `flare_swapped_requests = 0` and `VmSwap < 1 MiB`.
+
+## Success criteria
+
+1. `flare --version` = v0.8.0 on the four; `flare orbit status --cluster sparks` shows four nodes.
+2. Launch completes; `/health` and one chat completion succeed from `http://<HEAD-IP>:8000/v1` with model `deepseek-v4.1-flash-1214`.
+3. `flare_total_kv_pages × 128` is measured and returned — target **15 927 808**.
+4. The 32-request run at `floor(measured_pool × 0.79 / 32)` tokens shows `flare_kv_cache_usage_ratio ≤ 0.80`, `flare_swapped_requests` 0, `flare_admission_rejections_total` 0.
+5. After boot: **effective** `free -m` ≥ 8 GiB on every node; `VmSwap` < 1 MiB on every `flare` pid; no swap growth.
+6. 30–60 min stress passes without a rank stall.
+7. The co-tenant services stay up the whole time.

@@ -206,7 +206,7 @@ curl -fsS http://127.0.0.1:8100/metrics > /tmp/flare-metrics.txt
 grep -E '^flare_(total_kv_pages|device_kv_pages|kv_cache_usage_ratio|swapped_requests|admission_rejections_total)' /tmp/flare-metrics.txt
 ```
 
-- **`flare_total_kv_pages × 128`** — write it down. The target is **15 927 808**. **If it is smaller — stop and report** (the absolute floor for 32 × 393 216 at 80 % is 15 728 640).
+- **`flare_total_kv_pages × 128`** — write it down. The target is **15 927 808**. **If it is smaller — keep going, do not change flags**: size the load test from the measured pool (`per_req = floor(measured_pool × 0.79 / 32)`, printed by `scripts/02-verify-metrics.sh`) and report the measured number. Below 15 728 640 the 32 × 393 216 goal is not reached — write that in the return; the decision is the owner's.
 - On every node — **effective** free memory ≥ 8 GiB (on a node with a capped co-tenant: raw `free -m` available ≥ 8 GiB + (cap − current)). `swapon --show` → no growth. Swap of every flare process stays **< 1 MiB**:
 
 ```sh

@@ -6,7 +6,7 @@
 
 | What | Where it is read | Gate |
 |---|---|---|
-| KV pool | `flare_total_kv_pages × 128` from `/metrics` | target **15 927 808**; stop if below it (floor 15 728 640) |
+| KV pool | `flare_total_kv_pages × 128` from `/metrics` | target **15 927 808**; if lower — continue at `per_req = floor(pool × 0.79 / 32)`, report the number (goal reached only at ≥ 15 728 640) |
 | Pool usage under load | `flare_kv_cache_usage_ratio` while 32 requests run | ≤ 0.80 |
 | Swap / preemption | `flare_swapped_requests`, `flare_admission_rejections_total`, `VmSwap` | 0; 0; < 1 MiB per flare pid |
 | Free memory after launch | `free -m` (effective) on every node | ≥ 8 GiB on every node |

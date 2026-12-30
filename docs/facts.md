@@ -22,7 +22,7 @@ Everything here is either a quote from a source (see [SOURCES.md](SOURCES.md)) o
 | UEFI display reservation | +1.5 GiB on every node | `NvidiaDispFrmStatus` = `06 00 00 00 00 00 02 00 00` (Auto, 512 MiB); `MemTotal` ≈ 126 144 MiB (123.2 GiB) |
 | Disk | | head ≥ 500 GiB free; peers ≥ 130 GiB |
 | Paths | | binary `~/.local/bin/flare`; agent `~/.local/lib/flare-agent/flare` + `flare-agent` user unit (port 29900); config `~/.config/flare/orbit.toml`; cores `~/.cache/flare/cores`; HF token `~/.cache/huggingface/token` (0600) |
-| Target | | **15 927 808** (`flare_total_kv_pages × 128`); **stop and report if lower** (the absolute floor for 32 × 393 216 at 80 % is 15 728 640) |
+| Target | | **15 927 808** (`flare_total_kv_pages × 128`). If lower: continue with `per_req = floor(measured_pool × 0.79 / 32)` and report the number — the 32 × 393 216 goal is reached only at ≥ 15 728 640 |
 
 ## The memory arithmetic
 
@@ -59,7 +59,7 @@ The **ceiling** of the pool is the smallest of the four (normally the node with 
 | free after launch on a node | effective MemAvailable − 97.44 GiB |
 | must be | **≥ 8 GiB effective on every node** (the floor) |
 
-If the measured effective MemAvailable on any node is below ≈ 105.5 GiB the floor cannot be held with this pool — stop and report the readings (do not change flags).
+If the measured effective MemAvailable on any node is below ≈ 105.5 GiB the floor cannot be held with this pool — report the readings; do not change flags.
 
 **Note on the numeric cap:** `--kv-cache-limit` is a cap, so `/metrics` shows the cap (15 927 808), not the node's maximum. To read the true −8G ceiling of a node, boot once with a higher numeric value (e.g. `--kv-cache-limit 21760000`) and read `flare_total_kv_pages × 128` — that is a separate measurement, not the target.
 

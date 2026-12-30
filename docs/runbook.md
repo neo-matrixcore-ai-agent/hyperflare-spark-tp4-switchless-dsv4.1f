@@ -23,11 +23,23 @@ The pool is the **minimum across the four ranks** — the node with the least ef
 
 - [ ] the four Sparks in the **4-cable direct ring**: `spark0` p0 ↔ `spark1` p1 · `spark1` p0 ↔ `spark2` p1 · `spark2` p0 ↔ `spark3` p1 · `spark3` p0 ↔ `spark0` p1
 - [ ] UEFI display reserved memory set to **Auto / 0.5 GB** (headless) → +1.5 GiB RAM per node
-- [ ] the co-tenant services that share the nodes are in their final place (the site notes say which node carries which)
+- [ ] the co-tenant services that share the nodes are in their final place — see **Precondition** right below
 - [ ] the model that was on port 8000 stopped (`ss -tlnp | grep ':8000'` empty)
 - [ ] SSH to all four as the same login user (`<user>` below — every command runs as it)
 - [ ] a read-only Hugging Face token on `spark0`
 - [ ] **an explicit go for the transport** — `--roce-ring --roce-proxy` is used only on the owner's go (see [why.md](why.md#transport))
+
+### Precondition — co-tenant placement
+
+The pool is `min(effective MemAvailable) − 8 − 83.6 GiB` — the **single node with the least effective MemAvailable sets the pool for all four**. A node that carries a large co-tenant (a GPU model container of ~11 GiB, or several containers) becomes that minimum: at `-8G` it binds the pool at ≈ 14M tokens, **below the target 15.93M**, and the launch would silently allocate fewer pages.
+
+So before Step 0:
+
+- any large GPU co-tenant must run on the node with the **most** free memory, not on a node that would otherwise be the minimum;
+- if one currently sits on a node that would become the minimum, **move it** (its host container) and re-measure — the move is a normal start on the other node, and the node it leaves gains the memory back;
+- keep the memory caps as the site notes say (which container has which limit, and the cap of the decision model in bytes).
+
+Measure first (Step 0), then compare: the node with the lowest *effective* MemAvailable decides whether the placement is right.
 
 ---
 

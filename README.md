@@ -1,5 +1,7 @@
 # Hyperflare (NVIDIA Flare) — DeepSeek-V4.1-Flash on 4 × DGX Spark (ring, no switch)
 
+> **Coding agents:** skip the prose and read [AGENTS.md](AGENTS.md) first.
+
 A step-by-step runbook for serving **DeepSeek-V4.1-Flash-1214** with **NVIDIA Flare** (`flare` v0.8.0) on four DGX Sparks connected in a 4-cable ring — **32 concurrent requests of 393 216 tokens**, with the co-tenant services left running.
 
 The engine is [NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare-inference) (Apache-2.0). The model core is [local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE](https://huggingface.co/local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE), revision `gb10` (MIT).
@@ -13,6 +15,22 @@ The engine is [NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare
 
 **Placeholders** — site-specific names and addresses are not in this repo:
 `spark0` = the head (rank 0, API + controller), `spark1` / `spark2` / `spark3` = the other three; `<HEAD-IP>` = the head's LAN address; `<panel-container>` = a container with a memory cap that shares a node; `<decision-model>` = a GPU model container that shares a node.
+
+## Repository layout
+
+```
+README.md              this runbook
+AGENTS.md              rules for coding agents
+CONTRIBUTING.md        how to propose a change
+SECURITY.md            reporting
+NOTICE                 third-party attributions
+LICENSE                MIT
+docs/FACTS.md          dictated values, memory model, expectations
+docs/WHY.md            rationale, traps, transport, known issues
+docs/SOURCES.md        links and credits
+scripts/check.sh       leak guard + structure check (also run in CI)
+.github/workflows/     CI: ./scripts/check.sh
+```
 
 ---
 

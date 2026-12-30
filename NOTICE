@@ -1,0 +1,15 @@
+# NOTICE — third-party attributions
+
+The text in this repository describes and links to the following third-party work. Their terms remain applicable.
+
+| Project | Owner | License |
+|---|---|---|
+| NVIDIA Flare (`NVIDIA/hyperflare-inference`) | NVIDIA Corporation | Apache-2.0 |
+| NVIDIA DGX Spark documentation and playbooks (`docs.nvidia.com`, `NVIDIA/dgx-spark-playbooks`) | NVIDIA Corporation | NVIDIA terms of use |
+| Hyperflare recipes (`local-inference-lab/hyperflare-blackwell-recipes`) | Local Inference Lab, Inc. | Apache-2.0 |
+| DeepSeek-V4.1-Flash-1214-FLARE core (Hugging Face) | Local Inference Lab, Inc. | MIT |
+| DeepSeek-V4.1-Flash-1214 model | DeepSeek | MIT |
+
+Reviewed but not used: `dgx-spark-memory-saver`, `dgx-spark-fan-control`, `dgx-spark-power-control`, `dgx-spark-networking` (christopherowen; MIT), `NVFlare` (NVIDIA; federated learning, unrelated).
+
+Quoted numbers and short quotes are used for documentation purposes with attribution in [docs/SOURCES.md](docs/SOURCES.md).

@@ -1,3 +1,10 @@
+# Site-specific configuration and secrets — never commit
+config/site.env
+*.env
+!config/site.env.example
+orbit.toml
+token
+*.token
+*.log
 .DS_Store
 Thumbs.db
-*.swp

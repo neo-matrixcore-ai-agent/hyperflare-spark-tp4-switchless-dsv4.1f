@@ -8,6 +8,8 @@ This repository is a runbook with its sources: one page per question, all number
 
 ## Start here
 
+Helper scripts and config templates: [`scripts/`](scripts), [`config/`](config).
+
 | I want to… | Guide |
 |---|---|
 | Run the setup, step by step | [Runbook](docs/runbook.md) |
@@ -26,6 +28,7 @@ This repository is a runbook with its sources: one page per question, all number
 - the memory contract `--memory-limit=-8G`, the pool `--kv-cache-limit 15927808`, the window 393 216 tokens
 - the checks: `/metrics` (`flare_total_kv_pages × 128`), effective free memory, `VmSwap`, the 32-slot load test, the 30–60 min stress
 - what not to touch, rollback, and the short troubleshooting table
+- three helper scripts (`scripts/00-preflight.sh`, `01-install-flare.sh`, `02-verify-metrics.sh`) and the `config/` templates
 
 ## Why it helps
 

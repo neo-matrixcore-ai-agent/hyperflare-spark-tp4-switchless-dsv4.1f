@@ -33,6 +33,8 @@ The pool is the **minimum across the four ranks** — the node with the least ef
 
 ## Step 0 — Facts (read-only)
 
+*The same checks are in [`scripts/00-preflight.sh`](../scripts/00-preflight.sh); the install is [`scripts/01-install-flare.sh`](../scripts/01-install-flare.sh); the Step 6 metrics + swap check is [`scripts/02-verify-metrics.sh`](../scripts/02-verify-metrics.sh).*
+
 On **every node** (`<user>@spark0..3`):
 
 ```sh

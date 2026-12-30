@@ -69,7 +69,7 @@ The ceiling is the tightest node's −8G budget (measured in Step 0): `MemAvaila
 
 ## Not a lever
 
-- **NVFP4 Engram** (PR #753, merged 2026-12-29): a *preparation* flag (`--engram-quantization nvfp4`) that re-quantises the Engram tables written into a core (FP8 188.8 GiB → 103.0 GiB). The published `gb10` core stores FP8, a core is signed and immutable → it would need a fresh core built from the 475 GiB checkpoint. And with disk-backed Engram it frees **disk**, not KV RAM.
+- **NVFP4 Engram** (PR #753, merged 2026-12-29): a *preparation* flag (`--engram-quantization nvfp4`) that re-quantises the Engram tables written into a core (FP8 188.8 GiB → 103.0 GiB). The published `gb10` core stores FP8, a core is signed and immutable → it would need a fresh core built from the 475 GiB checkpoint. And with disk-backed Engram it frees **disk**, not KV RAM. Derived from the PR's own row sizes (FP8: 256 B weights + 8 B scales = 264 B/row; NVFP4: 128 B + 16 B block-16 FP8 scales = 144 B/row): the per-row **scale** bytes double, so the resident scales would grow from 1.43 to ≈ 2.86 GiB/rank — it costs RAM rather than saving it.
 
 ## Version notes (as of 2026-12-30)
 

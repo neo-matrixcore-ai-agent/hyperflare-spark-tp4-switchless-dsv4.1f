@@ -12,4 +12,4 @@ The text in this repository describes and links to the following third-party wor
 
 Reviewed but not used: `dgx-spark-memory-saver`, `dgx-spark-fan-control`, `dgx-spark-power-control`, `dgx-spark-networking` (christopherowen; MIT), `NVFlare` (NVIDIA; federated learning, unrelated).
 
-Quoted numbers and short quotes are used for documentation purposes with attribution in [docs/SOURCES.md](docs/SOURCES.md).
+Quoted numbers and short quotes are used for documentation purposes with attribution in [docs/sources.md](docs/sources.md).

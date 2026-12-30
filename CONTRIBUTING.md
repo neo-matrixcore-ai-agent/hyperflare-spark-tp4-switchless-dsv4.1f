@@ -6,7 +6,7 @@ Thank you for considering a contribution. This is a documentation repository.
 
 1. Open an issue describing the correction or the addition, with the **source link** that supports it.
 2. Fork, branch, make the change, run `./scripts/check.sh` (fails on site-specific data or broken references).
-3. Open a pull request. Every factual change must name the document that says it and, if new, add the link to `docs/SOURCES.md`.
+3. Open a pull request. Every factual change must name the document that says it and, if new, add the link to `docs/sources.md`.
 
 ## What is welcome
 
@@ -22,4 +22,4 @@ Thank you for considering a contribution. This is a documentation repository.
 
 ## Sources
 
-All references are listed in [docs/SOURCES.md](docs/SOURCES.md). Third-party terms are in [NOTICE](NOTICE) and [LICENSE](LICENSE).
+All references are listed in [docs/sources.md](docs/sources.md). Third-party terms are in [NOTICE](NOTICE) and [LICENSE](LICENSE).

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 URL="${1:-http://127.0.0.1:8100}"
-GATE_MIN="${2:-15700000}"       # stop and report if the pool is below this
+GATE_MIN="${2:-15927808}"       # stop and report if the pool is below this (target; absolute floor 15728640)
 METRICS_FILE="/tmp/flare-metrics.txt"
 
 echo "=== Fetching metrics from ${URL}/metrics ==="

@@ -22,7 +22,7 @@ Everything here is either a quote from a source (see [SOURCES.md](SOURCES.md)) o
 | UEFI display reservation | +1.5 GiB on every node | `NvidiaDispFrmStatus` = `06 00 00 00 00 00 02 00 00` (Auto, 512 MiB); `MemTotal` ≈ 126 144 MiB (123.2 GiB) |
 | Disk | | head ≥ 500 GiB free; peers ≥ 130 GiB |
 | Paths | | binary `~/.local/bin/flare`; agent `~/.local/lib/flare-agent/flare` + `flare-agent` user unit (port 29900); config `~/.config/flare/orbit.toml`; cores `~/.cache/flare/cores`; HF token `~/.cache/huggingface/token` (0600) |
-| Target | | **15 927 808** (`flare_total_kv_pages × 128`); stop only if **< 15.7M** |
+| Target | | **15 927 808** (`flare_total_kv_pages × 128`); **stop and report if lower** (the absolute floor for 32 × 393 216 at 80 % is 15 728 640) |
 
 ## The memory arithmetic
 
@@ -61,9 +61,11 @@ The **ceiling** of the pool is the smallest of the four (normally the node with 
 
 If the measured effective MemAvailable on any node is below ≈ 105.5 GiB the floor cannot be held with this pool — stop and report the readings (do not change flags).
 
+**Note on the numeric cap:** `--kv-cache-limit` is a cap, so `/metrics` shows the cap (15 927 808), not the node's maximum. To read the true −8G ceiling of a node, boot once with a higher numeric value (e.g. `--kv-cache-limit 21760000`) and read `flare_total_kv_pages × 128` — that is a separate measurement, not the target.
+
 ## What to expect (honest)
 
-- **Pool:** the target is **15 927 808** (32 × 393 216 with the 20 % buffer; load test `per_req = floor(measured_pool × 0.79 / 32)` ≈ **393 000**). Report a higher measured pool; **stop only if < 15.7M**.
+- **Pool:** the target is **15 927 808** (32 × 393 216 with the 20 % buffer; load test `per_req = floor(measured_pool × 0.79 / 32)` ≈ **393 000**). Report a higher measured pool; **stop and report if below 15 927 808 (floor 15 728 640)**.
 - **Speed:** ring numbers for this core are not published. The card's numbers were measured **on a switch** — upper reference only (cold prefill ~15.9–16.1k tok/s at 65–262K; decode C=1 code ~125 tok/s; C=32 coding ~638 tok/s). The relay path (`--roce-proxy`) has an unmeasured diagonal cost.
 - **No T = 0**: `temperature`/`top_p`/`top_k` are fixed at 1.0/1.0/−1 — deterministic temperature-0 checks do not apply.
 - **Vision**: 4 images / 4 096 visual tokens per request (`image_concurrency = 4`).

@@ -69,7 +69,8 @@ If the measured effective MemAvailable on any node is below ≈ 105.5 GiB the fl
 - **Speed:** ring numbers for this core are not published. The card's numbers were measured **on a switch** — upper reference only (cold prefill ~15.9–16.1k tok/s at 65–262K; decode C=1 code ~125 tok/s; C=32 coding ~638 tok/s). The relay path (`--roce-proxy`) has an unmeasured diagonal cost.
 - **No T = 0**: `temperature`/`top_p`/`top_k` are fixed at 1.0/1.0/−1 — deterministic temperature-0 checks do not apply.
 - **Vision**: 4 images / 4 096 visual tokens per request (`image_concurrency = 4`).
-- **Risk:** issue #1134 (GB10 TP4 prefill stall on long prompts) is open — the 30–60 min stress covers it.
+- **Risk:** issue #1134 (GB10 TP4 prefill stall on long prompts) is open — the 30–60 min stress covers it. Watch item #1287 (RoCE collective timeout after ~25 h at concurrency 32) is outside this test — see [why.md](why.md#transport).
+- **Pre-launch check:** `flare inspect <core>/model.safetensors --tensor-parallel 4 --all --json` must show the `gb10-tp4-cluster` deployment with Execution ABI `6` / RoCE Proxy ABI `15`.
 - **All numbers above are estimates** until the boot metrics are read; the driver is the measured `flare_total_kv_pages × 128`, the load-run ratio (`≤ 0.80`), `flare_swapped_requests = 0` and `VmSwap < 1 MiB`.
 
 ## Success criteria

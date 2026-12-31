@@ -81,22 +81,27 @@ Write down and check:
 
 ## Step 1 — Install `flare` v0.8.0
 
-On **every node** — manual archive install (**not** `install.sh`, which auto-updates in the background):
+On **every node** — manual archive install (**not** `install.sh`, which auto-updates in the background). Wrap copy-paste blocks in a subshell so a failed check cannot close your `tmux` pane:
 
 ```sh
-VER=v0.8.0
-base="https://github.com/NVIDIA/hyperflare-inference/releases/download/${VER}"
-WORK=$(mktemp -d) && cd "$WORK"
-curl -fsSLo flare-linux-arm64.tgz "${base}/flare-linux-arm64.tgz"
-curl -fsSLo SHA256SUMS           "${base}/SHA256SUMS"
-grep ' flare-linux-arm64.tgz$' SHA256SUMS | sha256sum -c -      # expects: flare-linux-arm64.tgz: OK
-tar -xzf flare-linux-arm64.tgz
-install -D -m 755 flare/flare "$HOME/.local/bin/flare"
-cd "$HOME" && rm -rf "$WORK"
-flare --version                                                  # v0.8.0
+(
+  set -euo pipefail
+  VER=v0.8.0
+  base="https://github.com/NVIDIA/hyperflare-inference/releases/download/${VER}"
+  WORK=$(mktemp -d) && cd "$WORK"
+  curl -fsSLo flare-linux-arm64.tgz "${base}/flare-linux-arm64.tgz"
+  curl -fsSLo SHA256SUMS           "${base}/SHA256SUMS"
+  grep ' flare-linux-arm64.tgz$' SHA256SUMS | sha256sum -c -    # expects: flare-linux-arm64.tgz: OK
+  tar -xzf flare-linux-arm64.tgz
+  install -D -m 755 flare/flare "$HOME/.local/bin/flare"
+  cd "$HOME" && rm -rf "$WORK"
+  flare --version                                                # v0.8.0
+)
 ```
 
 If the shell cannot find `flare`, log out and back in (`~/.local/bin` is in `PATH`).
+
+> **Version pin.** This runbook was reviewed on **v0.8.0**. A newer release (v0.8.1, 2026-12-31) is out; it ships `.deb` packages again and adds rail-agnostic RoCE proxy ABI 16 — see [why.md](why.md#version-notes). Keep **v0.8.0** for this run unless the owner says otherwise.
 
 ## Step 2 — `flare doctor`, agents, pairing
 
@@ -147,6 +152,18 @@ core_path=<paste the printed path>          # under ~/.cache/flare/cores/…
 echo "$core_path"
 ```
 
+Check the core **before** launching (offline: no weights, no CUDA, no consent prompt):
+
+```sh
+(
+  set -euo pipefail
+  flare inspect "$core_path/model.safetensors" --tensor-parallel 4 --all --json > /tmp/core-inspect.json
+  python3 -c 'import json; d=json.load(open("/tmp/core-inspect.json")); print(json.dumps(d, indent=1)[:2000])'
+)
+```
+
+Expect the deployment `gb10-tp4-cluster` and the payload metadata the core card requires: **Execution ABI `6`, RoCE Proxy ABI `15`**, runtime `flare` v0.7.5 or later. Any other ABI value (or a different deployment) — stop and send `/tmp/core-inspect.json`.
+
 ## Step 4 — Dry run (nothing is launched)
 
 On `spark0`:
@@ -169,10 +186,14 @@ flare orbit run "spark0:${core_path}/model.safetensors" \
 
 Expect: 4 members, one GPU per node, rank order `spark0, spark1, spark2, spark3`, the memory limit applied, ring/relay mode, no launch. **If the placement or the order differs — stop and send the output.**
 
+All flags above are `flare run` / `flare orbit run` flags in v0.8.0: in particular `--scheduler-policy balanced` is valid (default `balanced`; `throughput` and `interactive` also accepted — `docs/cli-design.md` §3.2). What the CLI does **not** take any more: `--mtp-max-verification-token-budget`, `--mtp-adaptive-verification-alpha`, `--scheduler-checkpoint-extra-work-fraction` (moved to `[server]` in `config.toml`).
+
 ## Step 5 — Launch
 
 Right before it, on every node once more: `sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'` and `free -m`.
 Run the same command **without `--dry-run`** in `tmux` on `spark0` (or add `--detach`, then `flare orbit attach hyperflare`). The first start sends the core's shards to the peers over the cables — count that time.
+
+If a rank is ever started by hand instead of through Orbit (`flare run --rank N --rendezvous HOST:PORT`), pass **`--tensor-parallel 4` on every rank** — on builds older than NVIDIA/hyperflare-inference #1255 that flag is required on every rank (v0.8.0 already contains the fix; passing it does no harm).
 
 ```sh
 curl -fsS http://127.0.0.1:8100/health
@@ -202,8 +223,11 @@ Expected: `ok`; JSON with `choices` and `"model":"deepseek-v4.1-flash-1214"`.
 On `spark0`:
 
 ```sh
-curl -fsS http://127.0.0.1:8100/metrics > /tmp/flare-metrics.txt
-grep -E '^flare_(total_kv_pages|device_kv_pages|kv_cache_usage_ratio|swapped_requests|admission_rejections_total)' /tmp/flare-metrics.txt
+(
+  set -euo pipefail
+  curl -fsS http://127.0.0.1:8100/metrics > /tmp/flare-metrics.txt
+  grep -E '^flare_(total_kv_pages|device_kv_pages|kv_cache_usage_ratio|swapped_requests|admission_rejections_total)' /tmp/flare-metrics.txt
+)
 ```
 
 - **`flare_total_kv_pages × 128`** — write it down. The target is **15 927 808**. **If it is smaller — keep going, do not change flags**: size the load test from the measured pool (`per_req = floor(measured_pool × 0.79 / 32)`, printed by `scripts/02-verify-metrics.sh`) and report the measured number. Below 15 728 640 the 32 × 393 216 goal is not reached — write that in the return; the decision is the owner's.
@@ -261,6 +285,9 @@ Restart = full stop, then the same `orbit run` (the peers' caches stay). Full cl
 | `temperature: 0` returns 200 and looks different | the core fixes temperature 1.0 and clamps silently; `flare_sampling_parameter_clamped_total` counts it |
 | vision request rejected | the core allows 4 images / 4 096 visual tokens per request |
 | a rank faults mid-run | no neighbour-failure recovery — stop all ranks together and restart; keep the logs (issue #1134) |
+| a request stalls / a rank stops answering after hours of service | issue #1287: RoCE collective timed out waiting for a rank after ~25 h / 667 requests at concurrency 32 with no fabric errors — stop all ranks (`flare orbit stop`, rank zero first) and restart with the same `orbit run`; keep the logs |
+| startup refused: legacy two-rail core / rail detection on a single-rail ring, chain or hairpin | v0.8.1 rejects a legacy (proxy ABI ≤ 15) two-rail core on a single-rail ring/chain/hairpin; the `gb10` core is proxy ABI 15 / dual-rail. Keep v0.8.0 for this run, or have the fabric detected as two rails, or re-export with ABI 16 |
+| `--lossless-kv-compression gpu` fails: GPU codec partition, `46 < 48` SMs | issue #1262 — never `gpu` on GB10; use `cpu`. This runbook does not enable a disk prefix cache |
 | `:8000` busy before socat | the old bridge/model is still running — stop it first |
 
 More in [why.md](why.md).

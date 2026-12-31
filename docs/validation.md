@@ -20,6 +20,9 @@
 - a short `summary.md` in the same directory with the table above filled in
 - no site-specific names or addresses — the placeholders of the [runbook](runbook.md) are used
 
-## Known open issue
+## Known open issues
 
-Issue #1134 (GB10 TP4 prefill stall on long prompts) is the risk the stress step covers — see [why.md](why.md#transport).
+- **#1134** — GB10 TP4 prefill stall on long prompts: the risk the 30–60 min stress covers. Rebuilt core of 2026-12-24 + a community field run report it clean; unverified on other machines.
+- **#1287** — RoCE collective timeout waiting for a rank after ~25 h / 667 requests at concurrency 32, no fabric errors. Outside a 30–60 min test; a promoted deployment needs the restart procedure and a stalled-request watchdog.
+
+See [why.md](why.md#transport).

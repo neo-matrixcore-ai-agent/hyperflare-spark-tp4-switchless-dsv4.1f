@@ -2,7 +2,7 @@
 
 | Component | Reviewed version |
 |---|---|
-| Engine | NVIDIA Flare **v0.8.0** (release 2026-12-28) — `flare-linux-arm64.tgz` + `SHA256SUMS` |
+| Engine | NVIDIA Flare **v0.8.0** (release 2026-12-28) — `flare-linux-arm64.tgz` + `SHA256SUMS`. (v0.8.1 of 2026-12-31 exists and was reviewed, not adopted: it rejects a legacy proxy-ABI ≤ 15 two-rail core on a single-rail ring/chain/hairpin at startup) |
 | Core | `local-inference-lab/DeepSeek-V4.1-Flash-1214-FLARE`, revision **`gb10`**, deployment `gb10-tp4-cluster` (481.19 GiB) |
 | Base model | `deepseek-ai/DeepSeek-V4.1-Flash-1214` (MIT) |
 | Hardware | 4 × NVIDIA DGX Spark (GB10, aarch64), 4-cable direct ring, 200 Gb/s QSFP links |

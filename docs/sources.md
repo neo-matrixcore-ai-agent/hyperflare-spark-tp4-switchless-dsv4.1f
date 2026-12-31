@@ -56,6 +56,12 @@ Checked 2026-12-30. Every factual statement in this repository comes from one of
 | https://github.com/NVIDIA/dgx-spark-playbooks/blob/main/nvidia/playbook-connect-multiple-sparks/README.md | four-device direct ring cabling (port 0 of each Spark → port 1 of the next); never mix direct and switch links |
 | https://build.nvidia.com/playbooks/connect-multiple-sparks/advance | the manual cluster-setup playbook (same ring layout in NVIDIA's steps) |
 
+## Reviewed, not used
+
+| Link | What it is | Why it is here |
+|---|---|---|
+| https://github.com/jcartu/WARMIND/blob/main/docs/WARMIND-1214-DUO-DGX-SPARK-TP4-GUIDE.md | community runbook for the same 4× GB10 TP4 stack and base model, with a steering sidecar core | its memory profile is **not** ours (16 GiB Engram cache + `-10G` + `--kv-cache-limit memory` ≈ 12.7M KV/rank) — all technical points taken from it are backed by the NVIDIA issue or doc listed above (`#1262`, `#1232`/`#1233`, `#1287`) |
+
 ## Credits — the people and projects behind the sources
 
 Everything above is their work; this repository only quotes and links it.

@@ -61,17 +61,36 @@ The ceiling is the tightest node's −8G budget (measured in Step 0): `MemAvaila
 
 **No neighbour-failure recovery**: a fault = stop all ranks together (`flare orbit stop`; rank zero first, peers 30 s later) and restart with the same `orbit run` — peers' caches stay.
 
+**Disk prefix cache is not enabled here — if it ever is:** pass `--lossless-kv-compression cpu`, never `gpu` (#1262: an exported TP4 GB10 core needs all 48 SMs, the GPU codec reserves 2 → `46 < 48` and the start fails), keep `--prefix-cache-memory 0` on separate hosts, and only on a `flare` that contains #1233 (in v0.8.0 and later) — without it a multi-host `--prefix-cache-disk` eviction overflows the 64-frame record backlog and stops the server (#1232).
+
 ## Transport
 
 `--roce-ring` (default) is **hardware hairpin**: qualified on 4 DGX Sparks for DeepSeek-V4.1-Flash TP4, but it needs `scripts/setup_cx7_hairpin_ring.sh --apply`, `devlink dev eswitch mode legacy`, a factory Global Pause — and **an out-of-band sending-host TX Ethertype tagger (e.g. 0x88b5) that is not in the repository**. `--roce-ring --roce-proxy` is the CPU relay: twice the inter-rank memory traffic, nothing to set up on the host; qualified for Qwen3.8-Flash / GLM-5.3 TP4 — **not explicitly for DeepSeek TP4** (the `gb10` core's RoCE proxy ABI 15 is expected to run over it). That is why the relay is used **only on the owner's go**.
 
-**Open issue #1134** — "GB10 (SM121) TP4 RoCEv2: intermittent GPU stall inside prefill6144" on long prompts. Its reporter ran `--memory-limit=-4GiB --roce-ring [--roce-proxy] --max-concurrency 32`; on the pre-fix stack 3/3 hairpin runs and 8/10 proxy runs failed. Fixed upstream in FlashInfer (18.12), the `gb10` core rebuilt 24.12 — not verified on other machines. Hence the 30–60 min stress in Step 7.
+**Open issue #1134** — "GB10 (SM121) TP4 RoCEv2: intermittent GPU stall inside prefill6144" on long prompts. Its reporter ran `--memory-limit=-4GiB --roce-ring [--roce-proxy] --max-concurrency 32`; on the pre-fix stack 3/3 hairpin runs and 8/10 proxy runs failed. Fixed upstream in FlashInfer (`flashinfer#540`, `prefill_mg` v24), the `gb10` core rebuilt 24.12: a community run of the same 4× GB10 TP4 stack reports clean ~13.4k tok/s at 128K prefill and ~300 tok/s aggregate at 1K × 32 — not verified on other machines. Hence the 30–60 min stress in Step 7.
+
+**Watch item #1287** — the same 4× GB10 TP4 stack (32 concurrent, prompts up to 804K) hit a **RoCE collective timeout waiting for rank 3 (HCA 0) after ~25 h / 667 requests**, with no fabric errors on any port. Not a blocker for a 30–60 min test; if this stack is ever promoted beyond testing, keep the full-cluster restart procedure and add a stalled-request watchdog.
 
 ## Not a lever
 
 - **NVFP4 Engram** (PR #753, merged 2026-12-29): a *preparation* flag (`--engram-quantization nvfp4`) that re-quantises the Engram tables written into a core (FP8 188.8 GiB → 103.0 GiB). The published `gb10` core stores FP8, a core is signed and immutable → it would need a fresh core built from the 475 GiB checkpoint. And with disk-backed Engram it frees **disk**, not KV RAM. Derived from the PR's own row sizes (FP8: 256 B weights + 8 B scales = 264 B/row; NVFP4: 128 B + 16 B block-16 FP8 scales = 144 B/row): the per-row **scale** bytes double, so the resident scales would grow from 1.43 to ≈ 2.86 GiB/rank — it costs RAM rather than saving it.
 
-## Version notes (as of 2026-12-30)
+## What other 4-Spark stacks dictate — and why we keep our numbers
 
-- `flare` v0.8.0 (2026-12-28); 8 releases in December (v0.7.5 … v0.8.0); release days move fast — re-check the release page before a run.
-- The core card numbers (32 concurrent, 1 048 576 context, 74.94–74.98 GiB fixed per rank, 1.43 GiB scales, 47.22 GiB/rank Engram, 481.19 GiB, disk 500+/130+ GiB) are the basis of every estimate here.
+A community runbook for the same hardware and base model ([`jcartu/WARMIND`](https://github.com/jcartu/WARMIND/blob/main/docs/WARMIND-1214-DUO-DGX-SPARK-TP4-GUIDE.md), 1214 with a per-request steering sidecar) uses a different serving memory profile:
+
+| | WARMIND 1214 runbook | this runbook |
+|---|---|---|
+| free-memory reserve | `--memory-limit=-10G` | `-8G` |
+| KV limit | `--kv-cache-limit memory` | numeric `15927808` |
+| Engram row cache | `--embedding-table-cache-size 16GiB` | `2GiB` |
+| KV result on clean 128 GB Sparks | ≈ **12.66–12.77M tokens/rank** | **15.93M** target |
+| core | community-signed WARMIND-DUO core (steering sidecar) | publisher-signed `gb10` core |
+
+Their profile leaves fewer KV tokens than our target **before** any co-tenant is counted, and `--kv-cache-limit memory` is exactly the capped-co-tenant trap above (see [The traps](#the-traps)). We keep our numbers. From that runbook only the operational pointers above are used (`#1262`, `#1232`/`#1233`, `#1287`, the `flare inspect` pre-launch check, subshell-wrapped blocks, `--tensor-parallel 4` on manual rank starts) — each backed by the NVIDIA issue or doc it cites, not by the runbook itself.
+
+## Version notes (as of 2026-12-31)
+
+- **Reviewed and pinned: `flare` v0.8.0** (2026-12-28; 8 releases in December, v0.7.5 … v0.8.0; the release cadence is many commits a week — re-check the release page before a run).
+- **v0.8.1** (2026-12-31, 194 commits after v0.8.0): ships `.deb` packages again (amd64 + arm64; v0.8.0 had none); adds **rail-agnostic RoCE proxy ABI 16 and zero-flag legacy rail folding** (NVIDIA/hyperflare-inference #1356); rejects a legacy core (proxy ABI ≤ 15) with two rails on a **single-rail** ring, chain or hairpin **at startup**; explicit `--roce-hairpin` flag (mutually exclusive with `--roce-proxy`); `--rendezvous-token-file`; `flare inspect` lists captured MTP draft depths; `flare doctor` checks transparent hugepages. The `gb10` core is still proxy ABI 15 / dual-rail (revision unchanged since 2026-12-24) → do not switch to v0.8.1 for this run without re-checking the rail question.
+- The core card numbers (32 concurrent, 1 048 576 context, 74.94–74.98 GiB fixed per rank, 1.43 GiB scales, 47.22 GiB/rank Engram, 481.19 GiB, disk 500+/130+ GiB, Execution ABI 6, RoCE Proxy ABI 15, runtime v0.7.5+) are the basis of every estimate here.
